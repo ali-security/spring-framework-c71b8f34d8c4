@@ -793,6 +793,46 @@ class DataBinderTests {
 		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("someMap[key3]", "someMap[key4]");
 	}
 
+	@ParameterizedTest  // CVE-2026-59374
+	@ValueSource(strings = {"spouse.[.name", "spouse.].name", "spouse.[[.name", "spouse.]].name",
+			"spouse.][.name", "spouse.[X.name", "spouse.X[.name"})
+	void bindingWithDisallowedNestedFieldAndUnbalancedBracket(String field) throws BindException {
+		TestBean rod = new TestBean();
+		rod.setSpouse(new TestBean("Kerry"));
+		DataBinder binder = new DataBinder(rod);
+		binder.setDisallowedFields("spouse.name");
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add(field, "Mallory");
+
+		binder.bind(pvs);
+		binder.close();
+
+		assertThat(rod.getSpouse().getName()).isEqualTo("Kerry");
+	}
+
+	@Test  // CVE-2026-59374
+	void bindingWithDisallowedIndexedFieldsAndMissingSeparator() {
+		IndexedTestBean target = new IndexedTestBean();
+		Object list0 = target.getList().get(0);
+		Object mapKey1 = target.getMap().get("key1");
+
+		DataBinder listBinder = new DataBinder(target);
+		listBinder.setDisallowedFields("list[0]");
+		MutablePropertyValues listPvs = new MutablePropertyValues();
+		listPvs.add("list[0]x", "value");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> listBinder.bind(listPvs));
+
+		DataBinder mapBinder = new DataBinder(target);
+		mapBinder.setDisallowedFields("map[key1]");
+		MutablePropertyValues mapPvs = new MutablePropertyValues();
+		mapPvs.add("map[key1]x", "value");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> mapBinder.bind(mapPvs));
+
+		assertThat(target.getList().get(0)).isSameAs(list0);
+		assertThat(target.getMap().get("key1")).isSameAs(mapKey1);
+	}
+
 	/**
 	 * Tests for required field, both null, non-existing and empty strings.
 	 */
